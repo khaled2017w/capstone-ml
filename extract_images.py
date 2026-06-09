@@ -16,6 +16,8 @@ NAMES = [
     'permutation_importance',# horizontal bar of feature importance
     'learning_curve',        # GBoost learning curve
     'nn_training_curves',    # loss + accuracy curves
+    'winner_confusion_matrix',  # confusion matrix for Logistic Regression
+    'logreg_coefficients',   # bar chart of LogReg coefficients
 ]
 
 def iter_pngs(nb):

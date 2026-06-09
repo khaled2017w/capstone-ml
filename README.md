@@ -1,6 +1,6 @@
 # Titanic Survival Prediction — Capstone
 
-> ML / DL / NLP Applications · Tuwaiq Academy · by **Khaled Waleed Althobaiti**
+> ML / DL / NLP Applications · Tuwaiq Academy · Class **1/1** · by **Khaled Waleed Althobaiti**
 
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![scikit-learn](https://img.shields.io/badge/scikit--learn-1.8-F7931E?logo=scikit-learn&logoColor=white)](https://scikit-learn.org/)
@@ -119,20 +119,58 @@ the costly error in your application, this is the model to ship.
 
 ---
 
+## Step 3 — Winning model deep-dive
+
+### Confusion matrix on the test set
+
+![Winner confusion matrix](images/winner_confusion_matrix.png)
+
+> 100 deaths and 53 survivors correctly identified out of 179. The model is
+> slightly cautious — it would rather miss a survivor (16 false negatives) than
+> raise a false alarm (10 false positives).
+
+### What is the model *actually* using?
+
+![Logistic Regression coefficients](images/logreg_coefficients.png)
+
+> All `Title_*` dummies are *relative to `Title_Master`* (dropped during one-hot
+> encoding). Master mostly tagged child boys — so the model has reconstructed
+> "women and children first": `Sex` (female=1) is the only large positive, and
+> anything other than a child-boy gets a negative shift.
+
+### Would Jack and Rose have survived?
+
+The model is finally **usable**, not just a number on a leaderboard:
+
+| Passenger | Pclass | Sex | Age | P(survived) | Predicted |
+|---|---|---|---|---|---|
+| Dawson, Mr. Jack | 3 | male | 20 | **0.091** | Died |
+| DeWitt Bukater, Miss. Rose | 1 | female | 17 | **0.950** | Survived |
+| Hockley, Mr. Caledon | 1 | male | 30 | 0.437 | Died |
+| Andrews, Master. Tommy | 2 | male | 4 | 0.758 | Survived |
+| Smith, Mrs. Margaret | 2 | female | 45 | 0.799 | Survived |
+
+> Even Cal Hockley's wealth (1st class, fare £100) can't fully overcome
+> `Title_Mr` + `Sex=male`. The young 2nd-class boy survives because the model
+> has learned `Title=Master` is a strong positive signal.
+
+---
+
 ## Repo layout
 
 ```
 capstone_KhaledAlthobaiti/
-├── notebook.ipynb        # Full pipeline, runs top-to-bottom (48 cells)
-├── report.md             # 6-section written report
-├── requirements.txt      # Pinned Python deps
-├── build_notebook_v3.py  # Regenerates notebook.ipynb from source
-├── extract_images.py     # Pulls plots out of notebook into images/
-├── make_hero_image.py    # Renders the leaderboard banner
+├── notebook.ipynb           # Full pipeline, runs top-to-bottom (57 cells)
+├── report.md                # 6-section written report
+├── requirements.txt         # Pinned Python deps
+├── SUBMISSION_CHECKLIST.md  # Rubric → evidence trace
+├── build_notebook_v3.py     # Regenerates notebook.ipynb from source
+├── extract_images.py        # Pulls plots out of notebook into images/
+├── make_hero_image.py       # Renders the leaderboard banner
 ├── data/
-│   └── titanic.csv       # Raw dataset (891 rows)
-├── images/               # PNGs embedded in this README
-└── README.md             # You are here
+│   └── titanic.csv          # Raw dataset (891 rows)
+├── images/                  # 9 PNGs embedded in this README
+└── README.md                # You are here
 ```
 
 ---

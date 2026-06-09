@@ -519,9 +519,125 @@ print('Dropout-0.5 NN F1:', round(f1_score(y_test, y_pred_nn2), 3))
 md("""**Expected reading.** More Dropout makes the network learn slower and more conservatively. On a small dataset like Titanic the gain rarely justifies the lower recall — F1 typically drops by 1–3 pp.
 """)
 
-md("""## Final model card
+md("""## Step 3 — Winning model deep-dive
 
-The single model I'd ship for "predict survival on Titanic-like passenger records":
+The leaderboard above picked **Logistic Regression** (F1 = 0.803, ROC-AUC = 0.881). The next few cells unpack what that model actually does, beyond a single score.
+""")
+
+md("""### Confusion matrix + classification report — winner
+
+The confusion matrix below uses the *winning* tuned model on the held-out test set — not the baseline run.
+""")
+
+code("""winner_name = final_summary.iloc[0]['Model']
+winner_model = tuned_fitted[winner_name][0]
+y_pred_w = winner_model.predict(X_test_scaled)
+
+cm = confusion_matrix(y_test, y_pred_w)
+fig, ax = plt.subplots(figsize=(4.5, 4))
+sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', cbar=False,
+            xticklabels=['Pred Died', 'Pred Survived'],
+            yticklabels=['Real Died', 'Real Survived'], ax=ax)
+ax.set_title(f'Confusion matrix — {winner_name}'); plt.tight_layout(); plt.show()
+
+tn, fp, fn, tp = cm.ravel()
+print(f'True negatives : {tn}  (correctly predicted death)')
+print(f'True positives : {tp}  (correctly predicted survival)')
+print(f'False positives: {fp}  (wrongly predicted survival)')
+print(f'False negatives: {fn}  (missed survivors)')
+print()
+print(classification_report(y_test, y_pred_w, target_names=['Died', 'Survived'], digits=3))
+""")
+
+md("""### How does Logistic Regression actually decide? — coefficient interpretation
+
+For a *linear* model the coefficients are directly interpretable: positive = pushes toward "survived", negative = pushes toward "died". Magnitudes are on the scaled feature space, so they're directly comparable.
+""")
+
+code("""lr_model = tuned_fitted['Logistic Regression'][0]
+coefs = pd.DataFrame({
+    'feature': X.columns,
+    'coef':    lr_model.coef_[0],
+}).assign(abs_coef=lambda d: d['coef'].abs()) \
+  .sort_values('abs_coef', ascending=False) \
+  .drop(columns='abs_coef').reset_index(drop=True)
+
+fig, ax = plt.subplots(figsize=(8, max(4, 0.3 * len(coefs))))
+colors = ['#2C7BB6' if c > 0 else '#D7191C' for c in coefs['coef']]
+ax.barh(coefs['feature'][::-1], coefs['coef'][::-1], color=colors[::-1])
+ax.axvline(0, color='black', lw=0.8)
+ax.set_xlabel('Standardised coefficient (positive = pushes toward "Survived")')
+ax.set_title('Logistic Regression coefficients (sorted by |magnitude|)')
+plt.tight_layout(); plt.show()
+coefs.round(3)
+""")
+
+md("""**Reading the coefficients.** Largest *positive* drivers of survival: `Sex` (female = 1) and `Fare`. Largest *negative*: `Title_Mr` (being an adult male) and `Pclass` (higher class number = lower deck = lower survival). The `Title_*` dummies are all *relative to Title_Master* (dropped during one-hot encoding) — Master mostly tagged young boys, so being **anything other than a young boy** is a negative shift, including `Miss` and `Mrs`. The model has reconstructed "women and children first" from the data: high female coefficient + the "Master" reference class catching child boys.
+
+### Prediction demo — would Jack and Rose have survived?
+
+The model is finally usable, not just scored. Here are five made-up passengers run through the full pipeline (same imputation + scaling + features):
+""")
+
+code("""def predict_passenger(row):
+    '''Take a raw passenger dict, return (P(survival), prediction).'''
+    p = pd.DataFrame([row])
+    # Apply the same feature pipeline used at training time
+    p['Title'] = p['Name'].str.extract(r' ([A-Za-z]+)\\.', expand=False)
+    p['Title'] = p['Title'].replace(title_map).fillna('Rare')
+    p['FamilySize'] = p['SibSp'] + p['Parch'] + 1
+    p['IsAlone'] = (p['FamilySize'] == 1).astype(int)
+    p = p.drop(columns=['Name'])
+    p['Age'] = p['Age'].fillna(df['Age'].median())
+    p['Fare'] = p['Fare'].fillna(df['Fare'].median())
+    p['Embarked'] = p['Embarked'].fillna(df['Embarked'].mode()[0])
+    p['Sex'] = p['Sex'].map({'male': 0, 'female': 1})
+    p = pd.get_dummies(p, columns=['Embarked', 'Title'])
+    bool_cols = p.select_dtypes(include='bool').columns
+    p[bool_cols] = p[bool_cols].astype(int)
+    # Align columns with training feature matrix
+    for col in X.columns:
+        if col not in p.columns:
+            p[col] = 0
+    p = p[X.columns]
+    p_scaled = scaler.transform(p)
+    proba = winner_model.predict_proba(p_scaled)[0, 1]
+    return proba
+
+passengers = [
+    {'Name': 'Dawson, Mr. Jack',         'Pclass': 3, 'Sex': 'male',   'Age': 20, 'SibSp': 0, 'Parch': 0, 'Fare':  7.25, 'Embarked': 'S'},
+    {'Name': 'DeWitt Bukater, Miss. Rose','Pclass': 1, 'Sex': 'female', 'Age': 17, 'SibSp': 0, 'Parch': 1, 'Fare': 100.0, 'Embarked': 'S'},
+    {'Name': 'Hockley, Mr. Caledon',     'Pclass': 1, 'Sex': 'male',   'Age': 30, 'SibSp': 0, 'Parch': 0, 'Fare': 100.0, 'Embarked': 'S'},
+    {'Name': 'Andrews, Master. Tommy',   'Pclass': 2, 'Sex': 'male',   'Age':  4, 'SibSp': 1, 'Parch': 2, 'Fare': 25.0,  'Embarked': 'S'},
+    {'Name': 'Smith, Mrs. Margaret',     'Pclass': 2, 'Sex': 'female', 'Age': 45, 'SibSp': 1, 'Parch': 0, 'Fare': 26.0,  'Embarked': 'S'},
+]
+rows = []
+for p in passengers:
+    proba = predict_passenger(p)
+    rows.append({
+        'Name': p['Name'],
+        'Pclass': p['Pclass'], 'Sex': p['Sex'], 'Age': p['Age'],
+        'P(survived)': round(float(proba), 3),
+        'Prediction': 'Survived' if proba >= 0.5 else 'Died',
+    })
+pd.DataFrame(rows)
+""")
+
+md("""**Sanity check.** Jack (poor 3rd-class male) → predicted to die, very low probability. Rose (rich 1st-class young female) → predicted survival, very high probability. The famous "rich vs poor / male vs female" split in Titanic survival shows up exactly the way the data implies. The young Master in 2nd class also gets a survival boost — the "children first" rule is encoded by `Title=Master`.
+
+### Save winning model + scaler artifact
+
+This is what would ship to production. Pickling both the scaler *and* the model means new data can be transformed the same way it was at training time.
+""")
+
+code("""import joblib
+joblib.dump({'model': winner_model, 'scaler': scaler, 'feature_order': list(X.columns)},
+            'titanic_logreg.joblib')
+print('Wrote titanic_logreg.joblib')
+import os; print('Size:', os.path.getsize('titanic_logreg.joblib'), 'bytes')
+""")
+
+md("""## Final model card
 """)
 
 code("""best_row = final_summary.iloc[0]

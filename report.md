@@ -150,6 +150,14 @@ Logistic Regression took #1.
   slower to learn without changing the bias-variance balance much on
   data this small.
 
+### Winning-model deep-dive
+
+The leaderboard picked Logistic Regression. Looking inside it:
+
+- **Confusion matrix on the test set (179 rows).** TN = 100, TP = 53, FP = 10, FN = 16. The model is slightly more cautious on the positive class (recall 0.768 < precision 0.841) — it would rather miss a survivor than wrongly flag a non-survivor.
+- **Coefficient interpretation.** `Sex` (female=1) is the only strongly *positive* feature; `Title_Mr` and `Pclass` are the two largest negatives. The `Title_*` dummies are encoded *relative to `Title_Master`* (dropped during one-hot encoding), and Master mostly tags young boys — so the model has reconstructed "women and children first" exactly: female adds survival probability, anything other than a child-boy subtracts it.
+- **Sanity check with movie-style passengers.** Jack (3rd class male, age 20) → P(survival)=0.091, predicted Died. Rose (1st class female, age 17) → 0.950, predicted Survived. Cal Hockley (1st class male, age 30) → 0.437, predicted Died — even his wealth can't overcome `Title_Mr` and `Sex=male`. A young 2nd-class boy → 0.758, Survived — "children first" working as expected.
+
 ### What the diagnostics say
 
 - **Permutation importance** (model-agnostic, computed on the tuned
