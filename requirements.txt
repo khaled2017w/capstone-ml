@@ -1,0 +1,9 @@
+numpy>=1.26
+pandas>=2.0
+matplotlib>=3.7
+seaborn>=0.13
+scikit-learn>=1.4
+tensorflow>=2.15
+nbformat>=5.10
+ipykernel>=6.29
+jupyter>=1.0
